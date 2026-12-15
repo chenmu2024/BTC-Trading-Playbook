@@ -1,0 +1,49 @@
+name: Freqtrade independent replay
+on:
+  pull_request:
+    paths:
+      - 'research/macd_lab/freqtrade_adapter/**'
+      - '.github/workflows/freqtrade-replay.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install fixed Freqtrade release
+        run: python -m pip install "freqtrade==2026.11"
+      - name: Validate native backtest configuration
+        run: |
+          python - <<'PY'
+          import json
+          from freqtrade.config_schema import config_schema as schema
+          from jsonschema import Draft4Validator
+          config=json.load(open("research/macd_lab/freqtrade_adapter/config.json"))
+          spec=dict(schema.CONF_SCHEMA)
+          spec["required"]=schema.SCHEMA_BACKTEST_REQUIRED
+          Draft4Validator(spec).validate(config)
+          print("Native backtest config schema passed")
+          PY
+      - name: Verify independent signal implementation
+        run: python -m research.macd_lab.freqtrade_adapter.prepare
+      - name: Run native Freqtrade futures backtesting (no credentials)
+        run: |
+          freqtrade create-userdir --userdir output/freqtrade/user_data
+          for p in A B C; do
+            mkdir -p output/freqtrade/results/$p
+            python -m research.macd_lab.freqtrade_adapter.offline backtesting --userdir output/freqtrade/user_data --config research/macd_lab/freqtrade_adapter/config.json --strategy-path research/macd_lab/freqtrade_adapter --strategy MACDResearch$p --datadir output/freqtrade/data --timerange 20210101-20261201 --fee 0.0007 --cache none --export trades --backtest-directory output/freqtrade/results/$p
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: freqtrade-research
+          path: |
+            output/freqtrade/signal-audit.json
+            output/freqtrade/results/
+          if-no-files-found: warn
