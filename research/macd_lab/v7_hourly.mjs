@@ -1,0 +1,37 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+function screen(hourly,four){
+ const H=3600000,D=24*H,ts=s=>Date.parse(s+"T00:00:00Z"),start=ts("2020-12-01"),begin=ts("2021-01-01"),end=ts("2024-01-01"),a=hourly.trade.map(r=>r.map(Number)),m=hourly.mark.map(r=>r.map(Number));
+ if(a.length!==27024||m.length!==a.length)throw Error("coverage");
+ for(let i=0;i<a.length;i++){if(a[i][0]!==start+i*H||m[i][0]!==a[i][0])throw Error("gap");for(const r of [a[i],m[i]])if(!r.every(Number.isFinite)||!(r[3]>0&&r[3]<=Math.min(r[1],r[4])&&r[2]>=Math.max(r[1],r[4])))throw Error("OHLC");if(a[i][5]<0)throw Error("volume")}
+ const ema=(old,v,n)=>old===null?v:old+(v-old)*2/(n+1);
+ let dFast=null,dSlow=null,d50=null,dClose=null,fFast=null,fSlow=null;const higher=new Map();
+ for(let j=0;j<four.trade.length;j++){let r=four.trade[j].map(Number);let t=r[0]+4*H,c=r[4];if(r[0]!==ts("2020-01-01")+j*4*H)throw Error("4h gap");fFast=ema(fFast,c,12);fSlow=ema(fSlow,c,26);if(t%D===0){dFast=ema(dFast,c,12);dSlow=ema(dSlow,c,26);d50=ema(d50,c,50);dClose=c}higher.set(t,{daily:Math.sign(dFast-dSlow),ema:Math.sign(dClose-d50),four:Math.sign(fFast-fSlow),close:c})}
+ let fund=new Map(),last=0;for(const r of four.funding){let t=Number(r.fundingTime);if(last&&(t<=last||t-last>28860000))throw Error("funding gap");last=t;if(t<start||t>=end)continue;let key=Math.floor(t/H)*H;fund.set(key,[...(fund.get(key)||[]),[t,Number(r.fundingRate),Number(r.markPrice)||0]])}
+ let atr=null,fast=null,slow=null,sig=null,hist=0,high={daily:0,ema:0,four:0},mismatch=0,compare=0;
+ const feat=a.map((r,i)=>{let [t,o,h,l,c,v]=r,close=t+H;if(higher.has(close)){high=higher.get(close);compare++;if(Math.abs(high.close-c)>0.011)mismatch++}
+ const old=hist;fast=ema(fast,c,12);slow=ema(slow,c,26);const dif=fast-slow;sig=ema(sig,dif,9);hist=Math.sign(dif-sig);const tr=i?Math.max(h-l,Math.abs(h-a[i-1][4]),Math.abs(l-a[i-1][4])):h-l;atr=atr===null?tr:(13*atr+tr)/14;
+ const bounds=n=>{if(i<n)return [Infinity,-Infinity];let p=a.slice(i-n,i);return [Math.max(...p.map(x=>x[2])),Math.min(...p.map(x=>x[3]))]};
+ const [hi12,lo12]=bounds(12),[hi24,lo24]=bounds(24),[hi48,lo48]=bounds(48);let vs=i>=24?a.slice(i-24,i).reduce((s,x)=>s+x[5],0)/24:Infinity;
+ return {...high,hist,cross:hist!==old?hist:0,atr,c,o,h,l,vr:vs>0?v/vs:0,hi12,lo12,hi24,lo24,hi48,lo48,prevHigh:i?a[i-1][2]:Infinity,prevLow:i?a[i-1][3]:-Infinity}
+ });
+ const configs=[];for(const side of [1,-1])for(const family of ["breakout","pullback","breakout_macd"])for(const n of [12,24,48])for(const volume of [0,1.3])for(const filter of ["daily","aligned"])for(const exit of ["channel","2R"])configs.push({side,family,n,volume,filter,exit});
+ function run(cfg,risk=.005,cost=.0007,stress=false){
+ let eq=10000,peak=eq,dd=0,pos=null,log=[],funding=0,missing=0,clamps=0,held=0,bars=0,skipped=0;const update=x=>{peak=Math.max(peak,x);dd=Math.max(dd,1-x/peak)};const mtm=x=>eq+pos.side*pos.qty*(x-pos.entry)-pos.qty*(x+pos.entry)*cost;
+ function close(px,t,reason){let pnl=pos.side*pos.qty*(px-pos.entry)-pos.qty*(px+pos.entry)*cost+pos.funding;eq+=pnl-pos.funding;log.push({pnl,t,reason});pos=null;update(eq)}
+ function settle(ev,mo){if(!ev[2])missing++;const cash=-pos.side*pos.qty*(ev[2]||mo)*ev[1];eq+=cash;pos.funding+=cash;funding+=cash}
+ const side=cfg.side;for(let i=1;i<a.length;i++){const [t,o,h,l,c]=a[i];if(t<begin||t>=end)continue;const [,mo,mh,ml,mc]=m[i],s=feat[i-1],p=feat[i-2]||s,trend=s.daily===side&&(cfg.filter==="daily"||s.four===side),hi=s["hi"+cfg.n],lo=s["lo"+cfg.n],evs=fund.get(t)||[];
+ for(const ev of evs)if(pos&&ev[0]-t<1000)settle(ev,mo);
+ if(pos&&(!trend||(cfg.exit==="channel"&&(side===1?s.c<s.lo12:s.c>s.hi12))||t-pos.t>=96*H))close(o,t,"signal");
+ let entry=false;if(trend&&s.vr>=cfg.volume){if(cfg.family==="pullback"){entry=s.cross===side&&(side===1?s.c>s.prevHigh:s.c<s.prevLow)&&feat.slice(Math.max(0,i-1-cfg.n),i-1).some(x=>x.hist===-side)}
+ else{entry=side===1?s.c>hi&&p.c<=p["hi"+cfg.n]:s.c<lo&&p.c>=p["lo"+cfg.n];if(cfg.family==="breakout_macd")entry=entry&&s.hist===side}}
+ if(!pos&&entry&&eq>0){const stop=Math.max(.01,Math.min(.04,2*s.atr/o));const exp=Math.min(.5,risk/(stop+2*cost));pos={side,entry:o,qty:eq*exp/o,stop,t,funding:0}}
+ bars++;if(pos){held++;const sp=pos.entry*(1-side*pos.stop),tp=pos.entry*(1+side*2*pos.stop),hit=side===1?ml<=sp:mh>=sp,target=cfg.exit==="2R"&&(side===1?h>=tp:l<=tp);if(hit||target){update(mtm(mo));let px=hit?(stress?(side===1?l:h):(side===1?Math.min(o,sp):Math.max(o,sp))):tp;if(px<l||px>h){clamps++;px=Math.max(l,Math.min(h,px))}skipped+=evs.filter(x=>x[0]-t>=1000).length;close(px,t,hit?"stop":"target")}else{for(const ev of evs)if(ev[0]-t>=1000)settle(ev,mo);update(mtm(side===1?mh:ml));update(mtm(side===1?ml:mh))}}
+ if(pos&&t+H===end)close(c,t+H,"end")
+ }
+ const win=log.filter(x=>x.pnl>0),loss=log.filter(x=>x.pnl<0),years=(end-begin)/D/365.2425;return {n:log.length,annualTrades:log.length/years,ret:100*(eq/10000-1),cagr:100*((eq/10000)**(1/years)-1),dd:100*dd,pf:loss.length?win.reduce((s,x)=>s+x.pnl,0)/-loss.reduce((s,x)=>s+x.pnl,0):null,win:100*win.length/Math.max(1,log.length),funding,missing,clamps,skipped,hold:100*held/bars,worst:Math.min(0,...log.map(x=>x.pnl)),stops:log.filter(x=>x.reason==="stop").length}
+ }
+ const rows=configs.map(c=>({c,train:run(c)}));const eligible=rows.filter(x=>x.train.annualTrades>=40&&x.train.cagr>=15&&x.train.dd<=15&&x.train.pf>=1.5);const near=rows.filter(x=>x.train.annualTrades>=40&&x.train.dd<=15&&x.train.pf>=1.05).sort((a,b)=>b.train.cagr-a.train.cagr);const best=rows.slice().sort((a,b)=>b.train.cagr-a.train.cagr).slice(0,6).map(x=>({...x,stress:run(x.c,.005,.0014,true)}));const bySide=[1,-1].map(side=>{const s=rows.filter(x=>x.c.side===side);return {side,count:s.length,positive:s.filter(x=>x.train.ret>0).length,high:s.filter(x=>x.train.annualTrades>=40).length,highPositive:s.filter(x=>x.train.annualTrades>=40&&x.train.ret>0).length,best:s.slice().sort((a,b)=>b.train.cagr-a.train.cagr).slice(0,3)}});return {count:rows.length,eligible:eligible.length,near:near.length,rows,best,nearBest:near.slice(0,5),bySide,coverage:{hourly:a.length,mark:m.length,compared4hClose:compare,mismatch4hClose:mismatch},assumptions:{training:"2021–2023 only; no untouched forward sample",risk:.005,cost:.0007,stop:"2ATR bounded 1%–4%",cap:.5,holdingLimitHours:96,filter:"daily DIF sign, optionally 4h DIF same direction",volume:"current closed candle relative to previous 24 hours",gate:"annual trades>=40, CAGR>=15%, DD<=15%, PF>=1.5",fill:"next open, mark stop trade OHLC proxy, same-bar stop priority, funding event estimate; no exact liquidation",stress:"double costs, adverse hourly trade extremes for stop"}}
+}
+const root=path.dirname(fileURLToPath(import.meta.url)),hourly={trade:[],mark:[]},four={trade:[],mark:[],funding:[]};for(let y=2020;y<=2023;y++)for(const [dest,folder] of [[hourly,'hourly'],[four,y<2023?'extended':'data']]){const d=JSON.parse(fs.readFileSync(path.join(root,folder,'btcusdt_'+y+'.json'),'utf8'));for(const k of Object.keys(dest))dest[k].push(...d[k])}const report=screen(hourly,four);const dest=process.argv[2]||'output/macd/v7-hourly.json';fs.mkdirSync(path.dirname(dest),{recursive:true});fs.writeFileSync(dest,JSON.stringify(report,null,2));console.log(JSON.stringify({count:report.count,eligible:report.eligible,near:report.near,coverage:report.coverage,bySide:report.bySide,best:report.best,nearBest:report.nearBest},null,2));
