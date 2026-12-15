@@ -16,7 +16,7 @@ def main():
         for p in sorted((ROOT/folder).glob('btcusdt_*.json')):
             for k,v in json.loads(p.read_text()).items(): data[k].extend(v)
     validate(data,stamp('2020-01-01'),stamp('2026-12-01'))
-    OUT.mkdir(parents=True,exist_ok=True)
+    (OUT/'data'/'futures').mkdir(parents=True,exist_ok=True)
     handler=JsonDataHandler(OUT/'data')
     frames={}
     for label,ct in [('trade',CandleType.FUTURES),('mark',CandleType.MARK)]:
