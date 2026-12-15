@@ -1,0 +1,3 @@
+# Frozen public numerical market fixture
+
+Source: Binance USD-M public BTCUSDT perpetual 4h trade/mark klines and funding history, retrieved 2026-12-15 via read-only market data connector. UTC range [2023-01-01, 2026-12-01); 8580 trade bars, 8580 mark bars, 4290 funding records. Only required timestamp/OHLC and funding fields retained. No account data. 2023 is warm-up; actual replay starts 2024-01-01. These dates and warm-up differ from V4/V5; results must not be described as exact reproduction of those earlier results. Already-studied history, not new independent data. Actual Python results printed by existing offline CI. Re-run: python -m unittest discover -s tests -p test_macd_lab_frozen.py -v.
