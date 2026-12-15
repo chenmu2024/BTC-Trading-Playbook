@@ -4,3 +4,5 @@ Pinned release 2026.11. Run only backtesting, never trade or connect an account.
 
 ## Offline market metadata
 The GitHub runner received HTTP 451 when attempting to initialize live public market metadata. The offline runner substitutes only the exchange market-loading boundary using captured BTCUSDT exchangeInfo and CCXT's native parser; it prohibits socket connections and DNS lookups during replay, refuses live commands, and uses Freqtrade's packaged Binance leverage tiers. Historical market rules and tiers may differ from the snapshot. No region bypass, no live trading. Native trade execution remains Freqtrade's; report as an offline historical simulation, not an exchange-connected backtest. Validation pending.
+
+Binance futures configuration requires order-book pricing support instead of ticker pricing. Entry/exit pricing flags now meet that native validation; offline market-order backtesting still uses historical OHLC (not live order books). Socket blocking remains unchanged.
