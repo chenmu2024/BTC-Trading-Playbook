@@ -1,0 +1,28 @@
+name: MACD V7 hourly replay
+on:
+  pull_request:
+    paths:
+      - 'research/macd_lab/v7_hourly*'
+      - 'research/macd_lab/hourly/**'
+      - '.github/workflows/macd-v7-hourly.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node research/macd_lab/v7_hourly.mjs
+      - name: Compare frozen report
+        run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          function compare(a,b){if(typeof a==='number'){assert.equal(typeof b,'number');assert.ok(Math.abs(a-b)<=1e-8*Math.max(1,Math.abs(a)));return}if(a&&typeof a==='object'){assert.deepEqual(Object.keys(a),Object.keys(b));for(const k of Object.keys(a))compare(a[k],b[k]);return}assert.equal(a,b)}
+          const a=JSON.parse(fs.readFileSync('research/macd_lab/v7_hourly_results.json'));const b=JSON.parse(fs.readFileSync('output/macd/v7-hourly.json'));compare(a,b);console.log('V7.2 reproduced',b.count,b.eligible,b.near);
+          JS
