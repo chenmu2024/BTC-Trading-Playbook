@@ -90,3 +90,8 @@
 - [engine/five_step.py](engine/five_step.py) 对每个已收盘1H候选跟踪 SH→BMS→RTO，明确失效、超时与时间戳；[engine/market.py](engine/market.py)按五步生成日常报告。
 - 默认 `swing.research_overlay_enabled=false`，不计算Eric；显式开启只增加研究附录，不影响主线判断。
 - **未修改五年冻结回测程序和收益**。日常配置4根BMS确认/0.8倍成交量与冻结回测5根/1.0倍不同，不能据此声称历史盈利能力获得改善。
+
+
+## MACD Strategy Lab V6.1（独立研究）
+- [策略与运行说明](docs/MACD_STRATEGY.md)；[研究引擎](research/macd_lab/lab.py)。冻结 A/B/C 三组周线＋日线MACD候选。原 PURE_FIVE_STEP 默认流程不变。
+- 本模块只做历史回测和风险研究，未完成真实全量回归、Freqtrade独立交叉验证或实盘验收。无账户权限、无自动下单。

@@ -53,3 +53,8 @@
 - 新增收盘K线价格行为状态机 `engine/five_step.py`：4根内BMS、5根内RTO、扫盘极值失效、超时、事件日期与历史确认防倒填。
 - Eric默认关闭，只有用户开启研究选项时生成D3数学核心独立附录；即使开启也不改变市场判断或入场条件，CLI拒绝将Eric作为交易门槛。
 - 新增单元测试，未改原Pine和五年冻结回测；日常分析参数4根/0.8倍与历史实验5根/1.0倍独立，不宣称收益改善。
+
+
+## 2026-12-15 — Independent MACD Lab V6.1
+- Add isolated research/macd_lab and offline regression tests; preserve existing five-step models and settings.
+- Freeze A/B/C; output to ignored output/macd; add aligned UTC date validation. Full real-data replay and independent Freqtrade parity remain pending.
