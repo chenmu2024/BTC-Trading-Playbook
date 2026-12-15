@@ -41,10 +41,5 @@
     "exit_timeout_count": 0,
     "unit": "minutes"
   },
-  "telegram": {
-    "enabled": false
-  },
-  "api_server": {
-    "enabled": false
-  }
+  "dataformat_trades": "json"
 }

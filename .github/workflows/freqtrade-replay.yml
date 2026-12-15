@@ -18,6 +18,18 @@ jobs:
           python-version: '3.12'
       - name: Install fixed Freqtrade release
         run: python -m pip install "freqtrade==2026.11"
+      - name: Validate native backtest configuration
+        run: |
+          python - <<'PY'
+          import json
+          from freqtrade.config_schema import config_schema as schema
+          from jsonschema import Draft4Validator
+          config=json.load(open("research/macd_lab/freqtrade_adapter/config.json"))
+          spec=dict(schema.CONF_SCHEMA)
+          spec["required"]=schema.SCHEMA_BACKTEST_REQUIRED
+          Draft4Validator(spec).validate(config)
+          print("Native backtest config schema passed")
+          PY
       - name: Verify independent signal implementation
         run: python -m research.macd_lab.freqtrade_adapter.prepare
       - name: Run native Freqtrade futures backtesting (no credentials)
